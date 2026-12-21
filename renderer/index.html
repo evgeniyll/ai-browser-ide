@@ -5,19 +5,32 @@
     <title>AI Browser IDE</title>
     <style>
       body { font-family: system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-      .bar { display: flex; gap: 0.5rem; padding: 0.5rem; border-bottom: 1px solid #ccc; }
-      .bar input { flex: 1; padding: 0.5rem; }
-      .bar button { padding: 0.5rem 1rem; }
+      .toolbar { display: flex; gap: 0.4rem; padding: 0.5rem; border-bottom: 1px solid #ccc; align-items: center; }
+      .toolbar button { padding: 0.4rem 0.7rem; }
+      .toolbar input { flex: 1; padding: 0.45rem; }
+      .content { display: flex; flex: 1; min-height: 0; }
       webview { flex: 1; border: none; }
+      .ai { width: 360px; border-left: 1px solid #ccc; display: flex; flex-direction: column; padding: 0.5rem; gap: 0.5rem; }
+      .ai textarea { flex: 1; min-height: 120px; }
+      .ai pre { flex: 1; overflow: auto; background: #f6f6f6; padding: 0.5rem; white-space: pre-wrap; font-size: 12px; }
     </style>
   </head>
   <body>
-    <div class="bar">
-      <input id="url" value="https://example.com" />
+    <div class="toolbar">
+      <button id="back">◀</button>
+      <button id="fwd">▶</button>
+      <button id="reload">⟳</button>
+      <input id="url" value="https://duckduckgo.com" />
       <button id="go">Go</button>
-      <button id="clickTest">Click #1</button>
     </div>
-    <webview id="view" src="https://example.com"></webview>
+    <div class="content">
+      <webview id="view" src="https://duckduckgo.com"></webview>
+      <div class="ai">
+        <textarea id="task" placeholder="Ask AI: open a site, search, click..."></textarea>
+        <button id="runTask">Run AI</button>
+        <pre id="log"></pre>
+      </div>
+    </div>
     <script src="app.js"></script>
   </body>
 </html>
