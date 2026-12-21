@@ -1,0 +1,23 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>AI Browser IDE Demo</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 2rem; }
+      #app { padding: 1rem; border: 1px solid #ccc; border-radius: 8px; }
+      button { padding: 0.5rem 1rem; margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>AI Browser IDE Demo</h1>
+    <div id="app">Loading...</div>
+    <button id="btn">Click me</button>
+    <input id="inp" placeholder="type here" />
+    <script type="module">
+      import { demo, applyCss, setHtml } from "../dist/index.js";
+      demo();
+      document.getElementById("btn").addEventListener("click", () => setHtml("#app", "Button clicked"));
+    </script>
+  </body>
+</html>
