@@ -1,13 +1,14 @@
 {
   "name": "ai-browser-ide",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
+  "version": "0.2.0",
+  "description": "AI browser IDE: desktop browser controlled by AI",
+  "main": "electron/main.cjs",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "start": "electron .",
+    "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "electron": "^33.0.0",
     "typescript": "^5.6.0"
   }
 }
