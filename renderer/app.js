@@ -1,18 +1,264 @@
+const tabs = [];
+let activeTabId = null;
+let tabCounter = 0;
+let stopRequested = false;
+
+const tabsEl = document.getElementById("tabs");
+const viewsEl = document.getElementById("views");
 const urlInput = document.getElementById("url");
-const view = document.getElementById("view");
+const statusEl = document.getElementById("status");
+const logEl = document.getElementById("log");
 
-document.getElementById("go").addEventListener("click", async () => {
-  await window.aiBrowser.navigate(urlInput.value);
+const searchEngine = (q) => "https://duckduckgo.com/?q=" + encodeURIComponent(q);
+
+function isUrl(text) {
+  return /^https?:\/\//i.test(text) || /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(text);
+}
+
+function normalizeUrl(text) {
+  if (/^https?:\/\//i.test(text)) return text;
+  if (isUrl(text)) return "https://" + text;
+  return searchEngine(text);
+}
+
+function activeWebview() {
+  const t = tabs.find((x) => x.id === activeTabId);
+  return t ? t.webview : null;
+}
+
+function createTab(url = "https://duckduckgo.com") {
+  tabCounter += 1;
+  const id = tabCounter;
+  const wv = document.createElement("webview");
+  wv.src = url;
+  wv.className = "webview";
+  viewsEl.appendChild(wv);
+
+  const tab = { id, webview: wv, title: "New tab" };
+  tabs.push(tab);
+
+  const tabEl = document.createElement("div");
+  tabEl.className = "tab";
+  tabEl.textContent = tab.title;
+  tabEl.dataset.id = id;
+  const close = document.createElement("span");
+  close.className = "close";
+  close.textContent = "×";
+  close.addEventListener("click", (e) => { e.stopPropagation(); closeTab(id); });
+  tabEl.appendChild(close);
+  tabEl.addEventListener("click", () => switchTab(id));
+  tabsEl.appendChild(tabEl);
+  tab.tabEl = tabEl;
+
+  wv.addEventListener("page-title-updated", (e) => {
+    tab.title = e.title || url;
+    tabEl.textContent = tab.title;
+    tabEl.appendChild(close);
+  });
+  wv.addEventListener("did-navigate", (e) => {
+    if (id === activeTabId) urlInput.value = e.url;
+    addHistory(e.url);
+  });
+  wv.addEventListener("did-navigate-in-page", (e) => {
+    if (id === activeTabId) urlInput.value = e.url;
+  });
+  wv.addEventListener("did-start-loading", () => { if (id === activeTabId) statusEl.textContent = "Loading..."; });
+  wv.addEventListener("did-stop-loading", () => { if (id === activeTabId) statusEl.textContent = "Ready"; });
+
+  switchTab(id);
+  return id;
+}
+
+function switchTab(id) {
+  activeTabId = id;
+  tabs.forEach((t) => {
+    t.webview.classList.toggle("active", t.id === id);
+    t.tabEl.classList.toggle("active", t.id === id);
+  });
+  const wv = activeWebview();
+  if (wv) urlInput.value = wv.getURL();
+}
+
+function closeTab(id) {
+  const idx = tabs.findIndex((t) => t.id === id);
+  if (idx === -1) return;
+  const t = tabs[idx];
+  t.webview.remove();
+  t.tabEl.remove();
+  tabs.splice(idx, 1);
+  if (activeTabId === id) {
+    const next = tabs[Math.max(0, idx - 1)];
+    if (next) switchTab(next.id);
+    else createTab();
+  }
+}
+
+function nav(action) {
+  const wv = activeWebview();
+  if (!wv) return;
+  if (action === "back") wv.goBack();
+  else if (action === "forward") wv.goForward();
+  else if (action === "reload") wv.reload();
+  else if (action === "home") wv.loadURL("https://duckduckgo.com");
+}
+
+function go() {
+  const wv = activeWebview();
+  if (!wv) return;
+  wv.loadURL(normalizeUrl(urlInput.value.trim()));
+}
+
+function addHistory(url) {
+  if (!url || url.startsWith("file:")) return;
+  const list = document.getElementById("history");
+  const div = document.createElement("div");
+  div.textContent = url;
+  div.addEventListener("click", () => { createTab(url); });
+  list.prepend(div);
+  while (list.children.length > 40) list.removeChild(list.lastChild);
+}
+
+function addBookmark() {
+  const wv = activeWebview();
+  if (!wv) return;
+  const url = wv.getURL();
+  const title = wv.getTitle() || url;
+  const list = document.getElementById("bookmarks");
+  const div = document.createElement("div");
+  div.textContent = title;
+  div.title = url;
+  div.addEventListener("click", () => createTab(url));
+  list.appendChild(div);
+  localStorage.setItem("bookmarks", list.innerHTML);
+}
+
+function loadBookmarks() {
+  const saved = localStorage.getItem("bookmarks");
+  if (saved) document.getElementById("bookmarks").innerHTML = saved;
+  // rebind clicks
+  document.querySelectorAll("#bookmarks div").forEach((div) => {
+    const url = div.title;
+    div.addEventListener("click", () => createTab(url));
+  });
+}
+
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+
+function extractJson(text) {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end === -1) return null;
+  return text.slice(start, end + 1);
+}
+
+async function executeAction(action) {
+  const wv = activeWebview();
+  if (!wv) return;
+  switch (action.action) {
+    case "navigate":
+      if (action.url) wv.loadURL(action.url);
+      break;
+    case "search":
+      if (action.query) wv.loadURL(searchEngine(action.query));
+      break;
+    case "click":
+      if (action.selector) await wv.executeJavaScript(`document.querySelector(${JSON.stringify(action.selector)})?.click()`);
+      break;
+    case "clickText":
+      if (action.text) await wv.executeJavaScript(`Array.from(document.querySelectorAll('a,button')).find(el => (el.innerText||'').includes(${JSON.stringify(action.text)}))?.click()`);
+      break;
+    case "type":
+      if (action.selector) await wv.executeJavaScript(`(() => { const el = document.querySelector(${JSON.stringify(action.selector)}); if (el) { el.value = ${JSON.stringify(action.text || "")}; el.dispatchEvent(new Event('input', {bubbles:true})); } })()`);
+      break;
+    case "scroll":
+      await wv.executeJavaScript(`window.scrollBy(0, ${Number(action.y) || 500})`);
+      break;
+    case "back":
+      wv.goBack();
+      break;
+    case "forward":
+      wv.goForward();
+      break;
+    case "reload":
+      wv.reload();
+      break;
+    case "wait":
+      await sleep(action.ms || 500);
+      break;
+    case "screenshot":
+      try {
+        const img = await wv.capturePage();
+        const data = img.toDataURL();
+        logEl.textContent += "\n[screenshot captured]";
+      } catch (e) {
+        logEl.textContent += "\n[screenshot failed: " + e + "]";
+      }
+      break;
+    case "done":
+      break;
+    default:
+      logEl.textContent += "\n[unknown action: " + JSON.stringify(action) + "]";
+  }
+}
+
+async function runAiTask() {
+  stopRequested = false;
+  const task = document.getElementById("task").value.trim();
+  if (!task) return;
+  const log = logEl;
+  log.textContent = "Task: " + task + "\n";
+  for (let step = 0; step < 15 && !stopRequested; step++) {
+    const wv = activeWebview();
+    if (!wv) break;
+    const url = wv.getURL();
+    const pageText = await wv.executeJavaScript("document.body ? document.body.innerText.slice(0,3500) : ''").catch(() => "");
+    log.textContent += `\nStep ${step + 1}: asking AI...`;
+    const raw = await window.aiBrowser.aiTask(task, pageText, url, step);
+    const json = extractJson(raw);
+    let action;
+    try { action = JSON.parse(json); } catch (e) {
+      log.textContent += "\nBad AI output:\n" + raw.slice(0, 500);
+      break;
+    }
+    log.textContent += "\n" + JSON.stringify(action);
+    if (action.action === "done") {
+      log.textContent += "\nDone: " + (action.message || "");
+      break;
+    }
+    await executeAction(action);
+    await sleep(900);
+  }
+  if (stopRequested) log.textContent += "\nStopped.";
+}
+
+// Event wiring
+document.getElementById("newTab").addEventListener("click", () => createTab());
+document.getElementById("go").addEventListener("click", go);
+document.getElementById("url").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+document.getElementById("back").addEventListener("click", () => nav("back"));
+document.getElementById("fwd").addEventListener("click", () => nav("forward"));
+document.getElementById("reload").addEventListener("click", () => nav("reload"));
+document.getElementById("home").addEventListener("click", () => nav("home"));
+document.getElementById("bookmark").addEventListener("click", addBookmark);
+document.getElementById("runTask").addEventListener("click", runAiTask);
+document.getElementById("stopTask").addEventListener("click", () => { stopRequested = true; });
+document.getElementById("findBtn").addEventListener("click", () => {
+  const q = prompt("Find in page:");
+  if (q) activeWebview()?.findInPage(q);
+});
+document.getElementById("devtools").addEventListener("click", () => activeWebview()?.openDevTools());
+document.getElementById("fullscreen").addEventListener("click", () => {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
 });
 
-document.getElementById("back").addEventListener("click", () => window.aiBrowser.back());
-document.getElementById("fwd").addEventListener("click", () => window.aiBrowser.forward());
-document.getElementById("reload").addEventListener("click", () => window.aiBrowser.reload());
-
-document.getElementById("runTask").addEventListener("click", async () => {
-  const task = document.getElementById("task").value;
-  const log = document.getElementById("log");
-  log.textContent = "Running AI...\n";
-  const res = await window.aiBrowser.aiTask(task);
-  log.textContent = res;
+window.aiBrowser.onDownload((data) => {
+  const list = document.getElementById("downloads");
+  const div = document.createElement("div");
+  div.textContent = data.name + " - " + data.state;
+  list.prepend(div);
 });
+
+// init
+loadBookmarks();
+createTab("https://duckduckgo.com");

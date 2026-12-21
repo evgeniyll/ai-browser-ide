@@ -4,33 +4,76 @@
     <meta charset="utf-8" />
     <title>AI Browser IDE</title>
     <style>
-      body { font-family: system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-      .toolbar { display: flex; gap: 0.4rem; padding: 0.5rem; border-bottom: 1px solid #ccc; align-items: center; }
-      .toolbar button { padding: 0.4rem 0.7rem; }
-      .toolbar input { flex: 1; padding: 0.45rem; }
+      :root { --bg:#f5f6f8; --bar:#ffffff; --border:#d0d4da; }
+      * { box-sizing: border-box; }
+      body { font-family: system-ui, sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; background: var(--bg); }
+      .tabbar { display: flex; align-items: center; gap: 0.25rem; padding: 0.35rem; background: var(--bar); border-bottom: 1px solid var(--border); }
+      .tabs { display: flex; gap: 0.25rem; flex: 1; overflow-x: auto; }
+      .tab { padding: 0.35rem 0.7rem; border: 1px solid var(--border); border-radius: 6px 6px 0 0; background: #eef0f3; cursor: pointer; font-size: 13px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tab.active { background: #ffffff; border-bottom-color: #ffffff; }
+      .tab .close { margin-left: 0.4rem; color: #666; }
+      .toolbar { display: flex; align-items: center; gap: 0.35rem; padding: 0.45rem; background: var(--bar); border-bottom: 1px solid var(--border); }
+      .toolbar button { padding: 0.35rem 0.6rem; border: 1px solid var(--border); background: #fff; border-radius: 6px; cursor: pointer; }
+      .toolbar input { flex: 1; padding: 0.4rem; border: 1px solid var(--border); border-radius: 6px; }
       .content { display: flex; flex: 1; min-height: 0; }
-      webview { flex: 1; border: none; }
-      .ai { width: 360px; border-left: 1px solid #ccc; display: flex; flex-direction: column; padding: 0.5rem; gap: 0.5rem; }
-      .ai textarea { flex: 1; min-height: 120px; }
-      .ai pre { flex: 1; overflow: auto; background: #f6f6f6; padding: 0.5rem; white-space: pre-wrap; font-size: 12px; }
+      .views { flex: 1; position: relative; }
+      webview { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; }
+      webview.active { display: block; }
+      .sidebar { width: 380px; border-left: 1px solid var(--border); background: #fff; display: flex; flex-direction: column; }
+      .panel { padding: 0.6rem; border-bottom: 1px solid var(--border); }
+      .panel h3 { margin: 0 0 0.4rem 0; font-size: 14px; }
+      .panel textarea { width: 100%; height: 90px; }
+      .panel button { margin-top: 0.3rem; padding: 0.35rem 0.6rem; }
+      .panel pre { height: 180px; overflow: auto; background: #f6f6f6; padding: 0.4rem; font-size: 12px; white-space: pre-wrap; }
+      .list { max-height: 120px; overflow: auto; font-size: 12px; }
+      .list div { padding: 0.2rem 0; cursor: pointer; border-bottom: 1px solid #eee; }
+      .statusbar { padding: 0.3rem 0.6rem; font-size: 12px; background: var(--bar); border-top: 1px solid var(--border); }
     </style>
   </head>
   <body>
+    <div class="tabbar">
+      <div class="tabs" id="tabs"></div>
+      <button id="newTab">+</button>
+    </div>
     <div class="toolbar">
       <button id="back">◀</button>
       <button id="fwd">▶</button>
       <button id="reload">⟳</button>
-      <input id="url" value="https://duckduckgo.com" />
+      <button id="home">🏠</button>
+      <input id="url" />
       <button id="go">Go</button>
+      <button id="bookmark">★</button>
+      <button id="findBtn">Find</button>
+      <button id="devtools">Dev</button>
+      <button id="fullscreen">Full</button>
     </div>
     <div class="content">
-      <webview id="view" src="https://duckduckgo.com"></webview>
-      <div class="ai">
-        <textarea id="task" placeholder="Ask AI: open a site, search, click..."></textarea>
-        <button id="runTask">Run AI</button>
-        <pre id="log"></pre>
+      <div class="views" id="views"></div>
+      <div class="sidebar">
+        <div class="panel">
+          <h3>AI Agent</h3>
+          <textarea id="task" placeholder="Ask AI to navigate, search, click..."></textarea>
+          <div>
+            <button id="runTask">Run</button>
+            <button id="stopTask">Stop</button>
+          </div>
+          <pre id="log"></pre>
+        </div>
+        <div class="panel">
+          <h3>Bookmarks</h3>
+          <div class="list" id="bookmarks"></div>
+        </div>
+        <div class="panel">
+          <h3>History</h3>
+          <div class="list" id="history"></div>
+        </div>
+        <div class="panel">
+          <h3>Downloads</h3>
+          <div class="list" id="downloads"></div>
+        </div>
       </div>
     </div>
+    <div class="statusbar" id="status">Ready</div>
     <script src="app.js"></script>
   </body>
 </html>
