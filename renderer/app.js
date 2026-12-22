@@ -244,7 +244,7 @@ function normalizeAction(a) {
   if (a.selector) return { action: "click", selector: a.selector };
   if (a.message) return { action: "done", message: String(a.message) };
   if (a.text) return { action: "clickText", text: a.text };
-  return { action: "done", message: JSON.stringify(a) };
+  return { action: "__invalid__", message: JSON.stringify(a) };
 }
 
 async function executeAction(action) {
@@ -358,6 +358,11 @@ async function runAiTask(taskOverride) {
       continue;
     }
     log.textContent += "\n" + JSON.stringify(action);
+    if (action.action === "__invalid__") {
+      log.textContent += "\nInvalid AI action, retrying...";
+      history.push("INVALID: " + (action.message || ""));
+      continue;
+    }
     history.push(JSON.stringify(action));
     if (action.action === "done") {
       log.textContent += "\nDone: " + (action.message || "");
