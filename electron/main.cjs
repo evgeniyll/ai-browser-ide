@@ -45,7 +45,7 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => app.quit());
 
-ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
+ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml, history) => {
   const prompt = [
     "You control a web browser with Tampermonkey-like powers.",
     "Return ONLY one JSON object. No markdown.",
@@ -69,6 +69,8 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
     '{"action":"wait","ms":500}',
     '{"action":"done","message":"..."}',
     "When the answer is visible on the page, return {\"action\":\"done\",\"message\":\"the answer\"}.",
+    "Do not repeat actions that already succeeded. If the task is complete, return done.",
+    "Previous actions: " + (history || "none"),
     "Task: " + task,
     "Step: " + step,
     "Current URL: " + (url || ""),

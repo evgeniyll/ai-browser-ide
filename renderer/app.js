@@ -225,7 +225,8 @@ function normalizeAction(a) {
       open: "navigate", goto: "navigate", visit: "navigate", go: "navigate",
       finish: "done", answer: "done", complete: "done",
       click_text: "clickText", clicktext: "clickText",
-      injectjs: "injectJS", injectcss: "injectCSS", inserthtml: "insertHTML",
+      injectjs: "injectJS", addjs: "injectJS", injectcss: "injectCSS", addcss: "injectCSS",
+      inserthtml: "insertHTML", injecthtml: "insertHTML", addhtml: "insertHTML",
       savescript: "saveScript", runscript: "runScript", listscripts: "listScripts",
     };
     const key = String(a.action).toLowerCase();
@@ -335,6 +336,7 @@ async function runAiTask(taskOverride) {
   const task = (taskOverride || document.getElementById("task").value).trim();
   if (!task) return;
   const log = logEl;
+  const history = [];
   log.textContent = "Task: " + task + "\n";
   for (let step = 0; step < 15 && !stopRequested; step++) {
     const wv = activeWebview();
@@ -344,7 +346,7 @@ async function runAiTask(taskOverride) {
     const pageText = await wv.executeJavaScript("document.body ? document.body.innerText.slice(0,3500) : ''").catch(() => "");
     const pageHtml = await wv.executeJavaScript("document.documentElement ? document.documentElement.outerHTML.slice(0,4000) : ''").catch(() => "");
     log.textContent += `\nStep ${step + 1}: asking AI...`;
-    const raw = await window.aiBrowser.aiTask(task, pageText, url, step, pageHtml);
+    const raw = await window.aiBrowser.aiTask(task, pageText, url, step, pageHtml, history.slice(-8).join(" | "));
     if (raw.startsWith("AI_FAILED")) {
       log.textContent += "\n" + raw;
       break;
@@ -356,6 +358,7 @@ async function runAiTask(taskOverride) {
       continue;
     }
     log.textContent += "\n" + JSON.stringify(action);
+    history.push(JSON.stringify(action));
     if (action.action === "done") {
       log.textContent += "\nDone: " + (action.message || "");
       break;
