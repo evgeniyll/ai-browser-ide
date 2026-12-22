@@ -230,6 +230,12 @@ function normalizeAction(a) {
     };
     const key = String(a.action).toLowerCase();
     if (aliases[key]) return { ...a, action: aliases[key] };
+    if (/^(open|navigate|visit|go)\s+/i.test(a.action)) {
+      return { ...a, action: "navigate", url: a.url || a.action.replace(/^\S+\s+/, "") };
+    }
+    if (/^(search)\s+/i.test(a.action)) {
+      return { ...a, action: "search", query: a.query || a.action.replace(/^\S+\s+/, "") };
+    }
     return a;
   }
   if (a.url) return { action: "navigate", url: a.url };

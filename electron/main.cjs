@@ -80,7 +80,7 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
   const script = path.join(__dirname, "..", "agent.py");
   const providers = process.env.AI_PROVIDER
     ? [process.env.AI_PROVIDER]
-    : ["grexlabs", "llm7", "pollinations"];
+    : ["jarvisclaw", "kilo", "ovh", "blockrun", "grexlabs", "llm7", "pollinations"];
 
   const runAgent = (provider) => new Promise((resolve) => {
     const child = spawn(python, [script, "--provider", provider, prompt], {
@@ -106,7 +106,7 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
       lastErr = result.err || "";
       const limited = /FREE_LIMIT|Retry after|429|Too Many|quota/i.test(lastErr);
       if (limited && attempt === 0) {
-        await new Promise((r) => setTimeout(r, 48000));
+        await new Promise((r) => setTimeout(r, 3000));
         continue;
       }
       break;
