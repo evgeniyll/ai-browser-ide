@@ -353,7 +353,7 @@ PROVIDERS = [
     ("zai-glm", provider_zai, "glm-4.7-flash"),
     ("grexlabs", provider_grexlabs, "zhipu/glm-5.3:free"),
     ("llm7", provider_llm7, "gpt-oss:20b"),
-    ("pollinations", provider_pollinations, "openai"),
+    ("pollinations", provider_pollinations, "openai-fast"),
 ]
 
 FALLBACKS = {
@@ -366,7 +366,7 @@ FALLBACKS = {
     "zai-glm": ["glm-4.5-flash", "glm-4.6v-flash"],
     "grexlabs": ["moonshotai/kimi-k4:free", "deepseek/deepseek-v4:free", "deepseek/deepseek-r2:free", "baidu/ernie-5.5-flash-preview:free", "inclusionai/ling-3.2-flash:free", "auto:free"],
     "llm7": ["gemma4:31b", "mistral-Nemo-Instruct-2407"],
-    "pollinations": ["openai-fast"],
+    "pollinations": [],
 }
 
 

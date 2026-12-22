@@ -1,0 +1,23 @@
+name: Test AI browser
+
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm-dev libasound2t64 libxshmfence1 libxdamage1 libxrandr2 libxkbcommon0 libpango-1.0-0 libcairo2
+      - name: Run AI browser test
+        env:
+          AI_AUTOTEST_TASK: "Find a public web page with free temporary phone numbers and read the first phone number shown. Then finish."
+          AI_PROVIDER: grexlabs
+        run: xvfb-run -a npm start -- --no-sandbox

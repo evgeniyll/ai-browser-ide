@@ -15,7 +15,14 @@ function createWindow() {
       webviewTag: true,
     },
   });
-  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+  const autotest = process.env.AI_AUTOTEST_TASK || "";
+  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"), autotest ? { query: { autotest } } : undefined);
+  win.webContents.on("console-message", (_e, _level, message) => {
+    console.log("[renderer]", message);
+    if (message.includes("AUTOTEST_DONE")) {
+      setTimeout(() => app.quit(), 1000);
+    }
+  });
 }
 
 app.whenReady().then(() => {
@@ -63,16 +70,17 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step) => {
 
   const python = process.platform === "win32" ? "python" : "python3";
   const script = path.join(__dirname, "..", "agent.py");
+  const providers = process.env.AI_PROVIDER
+    ? [process.env.AI_PROVIDER]
+    : ["grexlabs", "llm7", "pollinations"];
 
-  const result = await new Promise((resolve) => {
-    const child = spawn(python, [script, "--provider", "grexlabs", prompt], {
+  const runAgent = (provider) => new Promise((resolve) => {
+    const child = spawn(python, [script, "--provider", provider, prompt], {
       cwd: path.join(__dirname, ".."),
     });
     let out = "";
     let err = "";
-    const timer = setTimeout(() => {
-      try { child.kill(); } catch {}
-    }, 120000);
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, 90000);
     child.stdout.on("data", (d) => { out += d.toString(); });
     child.stderr.on("data", (d) => { err += d.toString(); });
     child.on("close", () => {
@@ -81,5 +89,20 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step) => {
     });
   });
 
-  return result.out || result.err;
+  let lastErr = "";
+  for (const provider of providers) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await runAgent(provider);
+      const out = (result.out || "").trim();
+      if (out && !/^all providers failed/i.test(out)) return out;
+      lastErr = result.err || "";
+      const limited = /FREE_LIMIT|Retry after|429|Too Many|quota/i.test(lastErr);
+      if (limited && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 48000));
+        continue;
+      }
+      break;
+    }
+  }
+  return "AI_FAILED: " + lastErr.slice(-300);
 });

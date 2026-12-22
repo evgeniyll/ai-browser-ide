@@ -34,7 +34,7 @@ function createTab(url = "https://duckduckgo.com") {
   wv.className = "webview";
   viewsEl.appendChild(wv);
 
-  const tab = { id, webview: wv, title: "New tab" };
+  const tab = { id, webview: wv, title: "New tab", url };
   tabs.push(tab);
 
   const tabEl = document.createElement("div");
@@ -56,6 +56,7 @@ function createTab(url = "https://duckduckgo.com") {
     tabEl.appendChild(close);
   });
   wv.addEventListener("did-navigate", (e) => {
+    tab.url = e.url;
     if (id === activeTabId) urlInput.value = e.url;
     addHistory(e.url);
   });
@@ -76,7 +77,8 @@ function switchTab(id) {
     t.tabEl.classList.toggle("active", t.id === id);
   });
   const wv = activeWebview();
-  if (wv) urlInput.value = wv.getURL();
+  const tab = tabs.find((t) => t.id === id);
+  if (wv && tab) urlInput.value = tab.url || (typeof wv.getURL === "function" ? wv.getURL() : "");
 }
 
 function closeTab(id) {
@@ -121,8 +123,9 @@ function addHistory(url) {
 function addBookmark() {
   const wv = activeWebview();
   if (!wv) return;
-  const url = wv.getURL();
-  const title = wv.getTitle() || url;
+  const tab = tabs.find((t) => t.id === activeTabId);
+  const url = (tab && tab.url) || (typeof wv.getURL === "function" ? wv.getURL() : "");
+  const title = (typeof wv.getTitle === "function" && wv.getTitle()) || url;
   const list = document.getElementById("bookmarks");
   const div = document.createElement("div");
   div.textContent = title;
@@ -149,6 +152,16 @@ function extractJson(text) {
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1) return null;
   return text.slice(start, end + 1);
+}
+
+function normalizeAction(a) {
+  if (!a || typeof a !== "object") return { action: "done", message: "no action" };
+  if (a.action) return a;
+  if (a.url) return { action: "navigate", url: a.url };
+  if (a.query) return { action: "search", query: a.query };
+  if (a.selector) return { action: "click", selector: a.selector };
+  if (a.text) return { action: "clickText", text: a.text };
+  return { action: "done", message: JSON.stringify(a) };
 }
 
 async function executeAction(action) {
@@ -201,24 +214,29 @@ async function executeAction(action) {
   }
 }
 
-async function runAiTask() {
+async function runAiTask(taskOverride) {
   stopRequested = false;
-  const task = document.getElementById("task").value.trim();
+  const task = (taskOverride || document.getElementById("task").value).trim();
   if (!task) return;
   const log = logEl;
   log.textContent = "Task: " + task + "\n";
   for (let step = 0; step < 15 && !stopRequested; step++) {
     const wv = activeWebview();
     if (!wv) break;
-    const url = wv.getURL();
+    const tab = tabs.find((t) => t.id === activeTabId);
+    const url = (tab && tab.url) || (typeof wv.getURL === "function" ? wv.getURL() : "");
     const pageText = await wv.executeJavaScript("document.body ? document.body.innerText.slice(0,3500) : ''").catch(() => "");
     log.textContent += `\nStep ${step + 1}: asking AI...`;
     const raw = await window.aiBrowser.aiTask(task, pageText, url, step);
+    if (raw.startsWith("AI_FAILED")) {
+      log.textContent += "\n" + raw;
+      break;
+    }
     const json = extractJson(raw);
     let action;
-    try { action = JSON.parse(json); } catch (e) {
+    try { action = normalizeAction(JSON.parse(json)); } catch (e) {
       log.textContent += "\nBad AI output:\n" + raw.slice(0, 500);
-      break;
+      continue;
     }
     log.textContent += "\n" + JSON.stringify(action);
     if (action.action === "done") {
@@ -262,3 +280,12 @@ window.aiBrowser.onDownload((data) => {
 // init
 loadBookmarks();
 createTab("https://duckduckgo.com");
+
+const autotestTask = new URLSearchParams(location.search).get("autotest");
+if (autotestTask) {
+  setTimeout(async () => {
+    await runAiTask(autotestTask);
+    console.log("AUTOTEST_LOG:" + logEl.textContent);
+    console.log("AUTOTEST_DONE");
+  }, 5000);
+}
