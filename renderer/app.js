@@ -235,6 +235,7 @@ function normalizeAction(a) {
   if (a.url) return { action: "navigate", url: a.url };
   if (a.query) return { action: "search", query: a.query };
   if (a.selector) return { action: "click", selector: a.selector };
+  if (a.message) return { action: "done", message: String(a.message) };
   if (a.text) return { action: "clickText", text: a.text };
   return { action: "done", message: JSON.stringify(a) };
 }
@@ -354,7 +355,8 @@ async function runAiTask(taskOverride) {
       break;
     }
     await executeAction(action);
-    await sleep(900);
+    const needsLoad = ["click", "clickText", "navigate", "search", "back", "forward", "reload"].includes(action.action);
+    await sleep(needsLoad ? 2200 : 900);
   }
   if (stopRequested) log.textContent += "\nStopped.";
 }

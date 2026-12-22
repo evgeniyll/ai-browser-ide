@@ -68,6 +68,7 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
     '{"action":"reload"}',
     '{"action":"wait","ms":500}',
     '{"action":"done","message":"..."}',
+    "When the answer is visible on the page, return {\"action\":\"done\",\"message\":\"the answer\"}.",
     "Task: " + task,
     "Step: " + step,
     "Current URL: " + (url || ""),
