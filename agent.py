@@ -177,6 +177,31 @@ def provider_pollinations(prompt, model):
     return parse_answer(raw)
 
 
+def _openai_compatible(url, prompt, model, headers=None):
+    h = {"Content-Type": "application/json"}
+    if headers:
+        h.update(headers)
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_tokens": 512}
+    status, raw = http_post(url, h, body)
+    return parse_answer(raw)
+
+
+def provider_blockrun(prompt, model):
+    return _openai_compatible("https://blockrun.ai/api/v1/chat/completions", prompt, model)
+
+
+def provider_jarvisclaw(prompt, model):
+    return _openai_compatible("https://api.jarvisclaw.ai/v1/chat/completions", prompt, model)
+
+
+def provider_kilo(prompt, model):
+    return _openai_compatible("https://ai-gateway.kilo.ai/api/v1/chat/completions", prompt, model)
+
+
+def provider_ovh(prompt, model):
+    return _openai_compatible("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions", prompt, model)
+
+
 def openrouter_keys():
     keys = []
     v = os.environ.get("OPENROUTER_API_KEYS") or os.environ.get("OPENROUTER_API_KEY")
@@ -344,6 +369,10 @@ def provider_grexlabs(prompt, model):
 
 
 PROVIDERS = [
+    ("blockrun", provider_blockrun, "nvidia/nemotron-3.5-lightning"),
+    ("jarvisclaw", provider_jarvisclaw, "auto/free"),
+    ("kilo", provider_kilo, "kilo-auto/free"),
+    ("ovh", provider_ovh, "Qwen3.8-27B"),
     ("freemodel", provider_freemodel, "gpt-6.2-astra"),
     ("gemini", provider_gemini, "gemini-3.5-flash"),
     ("github-models", provider_github_models, "openai/gpt-4.1"),
@@ -357,6 +386,10 @@ PROVIDERS = [
 ]
 
 FALLBACKS = {
+    "blockrun": ["nvidia/nemotron-3.5-lightning"],
+    "jarvisclaw": ["auto/free"],
+    "kilo": ["kilo-auto/free"],
+    "ovh": ["gpt-oss-120b", "Qwen3.6-27B"],
     "freemodel": ["gpt-6-luna", "grok-4.7", "claude-haiku-5.5", "glm-5.3-flash", "deepseek-v4.1-flash-1017"],
     "gemini": ["gemini-2.5-pro", "gemini-2.5-flash", "gemini-3.6-flash", "gemini-3.7-flash", "gemini-3.8-flash"],
     "github-models": ["openai/o4-mini", "openai/gpt-4o", "meta/Llama-4-Scout-17B-16E-Instruct", "deepseek/DeepSeek-V3-0324"],

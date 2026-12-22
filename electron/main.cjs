@@ -45,9 +45,9 @@ app.whenReady().then(() => {
 
 app.on("window-all-closed", () => app.quit());
 
-ipcMain.handle("aiTask", async (_e, task, pageText, url, step) => {
+ipcMain.handle("aiTask", async (_e, task, pageText, url, step, pageHtml) => {
   const prompt = [
-    "You control a web browser.",
+    "You control a web browser with Tampermonkey-like powers.",
     "Return ONLY one JSON object. No markdown.",
     "It MUST include an 'action' field.",
     "Allowed actions:",
@@ -57,6 +57,12 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step) => {
     '{"action":"clickText","text":"visible text"}',
     '{"action":"type","selector":"css selector","text":"..."}',
     '{"action":"scroll","y":500}',
+    '{"action":"injectJS","code":"javascript code"}',
+    '{"action":"injectCSS","css":"css code"}',
+    '{"action":"insertHTML","selector":"body","html":"<div>hi</div>"}',
+    '{"action":"saveScript","name":"script name","pattern":"example.com","code":"javascript code"}',
+    '{"action":"runScript","name":"script name"}',
+    '{"action":"listScripts"}',
     '{"action":"back"}',
     '{"action":"forward"}',
     '{"action":"reload"}',
@@ -66,6 +72,7 @@ ipcMain.handle("aiTask", async (_e, task, pageText, url, step) => {
     "Step: " + step,
     "Current URL: " + (url || ""),
     "Page text (truncated): " + (pageText || "").slice(0, 3000),
+    "Page HTML (truncated): " + (pageHtml || "").slice(0, 3000),
   ].join("\n");
 
   const python = process.platform === "win32" ? "python" : "python3";

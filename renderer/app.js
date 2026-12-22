@@ -2,6 +2,7 @@ const tabs = [];
 let activeTabId = null;
 let tabCounter = 0;
 let stopRequested = false;
+let userScripts = [];
 
 const tabsEl = document.getElementById("tabs");
 const viewsEl = document.getElementById("views");
@@ -34,7 +35,7 @@ function createTab(url = "https://duckduckgo.com") {
   wv.className = "webview";
   viewsEl.appendChild(wv);
 
-  const tab = { id, webview: wv, title: "New tab", url };
+  const tab = { id, webview: wv, title: "New tab", url, injected: new Set() };
   tabs.push(tab);
 
   const tabEl = document.createElement("div");
@@ -65,6 +66,7 @@ function createTab(url = "https://duckduckgo.com") {
   });
   wv.addEventListener("did-start-loading", () => { if (id === activeTabId) statusEl.textContent = "Loading..."; });
   wv.addEventListener("did-stop-loading", () => { if (id === activeTabId) statusEl.textContent = "Ready"; });
+  wv.addEventListener("did-finish-load", () => applyUserScripts(tab));
 
   switchTab(id);
   return id;
@@ -145,6 +147,68 @@ function loadBookmarks() {
   });
 }
 
+function loadScripts() {
+  try { userScripts = JSON.parse(localStorage.getItem("aiUserScripts") || "[]"); }
+  catch { userScripts = []; }
+  renderScripts();
+}
+
+function saveScripts() {
+  localStorage.setItem("aiUserScripts", JSON.stringify(userScripts));
+  renderScripts();
+}
+
+function patternMatches(pattern, url) {
+  if (!pattern || pattern === "*") return true;
+  if (pattern.startsWith("/") && pattern.endsWith("/")) {
+    try { return new RegExp(pattern.slice(1, -1)).test(url); } catch { return false; }
+  }
+  return url.includes(pattern);
+}
+
+function renderScripts() {
+  const list = document.getElementById("scripts");
+  if (!list) return;
+  list.innerHTML = "";
+  userScripts.forEach((s) => {
+    const div = document.createElement("div");
+    div.textContent = (s.enabled ? "☑ " : "☐ ") + s.name + " [" + s.pattern + "]";
+    div.title = "Click to enable/disable";
+    div.addEventListener("click", () => { s.enabled = !s.enabled; saveScripts(); });
+    const run = document.createElement("span");
+    run.textContent = " ▶";
+    run.title = "Run now";
+    run.addEventListener("click", (e) => { e.stopPropagation(); runUserScript(s); });
+    const del = document.createElement("span");
+    del.textContent = " ×";
+    del.title = "Delete";
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      userScripts = userScripts.filter((x) => x.id !== s.id);
+      saveScripts();
+    });
+    div.appendChild(run);
+    div.appendChild(del);
+    list.appendChild(div);
+  });
+}
+
+function runUserScript(script) {
+  const wv = activeWebview();
+  if (!wv || !script) return;
+  wv.executeJavaScript(script.code).catch((e) => console.log("script error", e));
+}
+
+function applyUserScripts(tab) {
+  if (!tab || !tab.webview) return;
+  const url = tab.url || "";
+  userScripts.filter((s) => s.enabled && patternMatches(s.pattern, url)).forEach((s) => {
+    if (tab.injected.has(s.id)) return;
+    tab.injected.add(s.id);
+    runUserScript(s);
+  });
+}
+
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 function extractJson(text) {
@@ -156,7 +220,18 @@ function extractJson(text) {
 
 function normalizeAction(a) {
   if (!a || typeof a !== "object") return { action: "done", message: "no action" };
-  if (a.action) return a;
+  if (a.action) {
+    const aliases = {
+      open: "navigate", goto: "navigate", visit: "navigate", go: "navigate",
+      finish: "done", answer: "done", complete: "done",
+      click_text: "clickText", clicktext: "clickText",
+      injectjs: "injectJS", injectcss: "injectCSS", inserthtml: "insertHTML",
+      savescript: "saveScript", runscript: "runScript", listscripts: "listScripts",
+    };
+    const key = String(a.action).toLowerCase();
+    if (aliases[key]) return { ...a, action: aliases[key] };
+    return a;
+  }
   if (a.url) return { action: "navigate", url: a.url };
   if (a.query) return { action: "search", query: a.query };
   if (a.selector) return { action: "click", selector: a.selector };
@@ -169,7 +244,10 @@ async function executeAction(action) {
   if (!wv) return;
   switch (action.action) {
     case "navigate":
-      if (action.url) wv.loadURL(action.url);
+      if (action.url) {
+        const u = /^https?:\/\//i.test(action.url) ? action.url : "https://" + action.url;
+        wv.loadURL(u);
+      }
       break;
     case "search":
       if (action.query) wv.loadURL(searchEngine(action.query));
@@ -197,6 +275,37 @@ async function executeAction(action) {
       break;
     case "wait":
       await sleep(action.ms || 500);
+      break;
+    case "injectJS":
+      if (action.code) await wv.executeJavaScript(action.code);
+      break;
+    case "injectCSS":
+      if (action.css) await wv.executeJavaScript(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(action.css)}; document.head.appendChild(s); })()`);
+      break;
+    case "insertHTML":
+      if (action.selector && action.html) await wv.executeJavaScript(`document.querySelector(${JSON.stringify(action.selector)})?.insertAdjacentHTML('beforeend', ${JSON.stringify(action.html)})`);
+      break;
+    case "saveScript":
+      if (action.code) {
+        const existing = userScripts.find((s) => s.name === action.name);
+        const script = {
+          id: existing ? existing.id : Date.now().toString(36),
+          name: action.name || "AI script",
+          pattern: action.pattern || "*",
+          code: action.code,
+          enabled: true,
+        };
+        if (existing) Object.assign(existing, script);
+        else userScripts.push(script);
+        saveScripts();
+        runUserScript(script);
+      }
+      break;
+    case "runScript":
+      runUserScript(userScripts.find((s) => s.name === action.name));
+      break;
+    case "listScripts":
+      logEl.textContent += "\nScripts: " + userScripts.map((s) => s.name).join(", ");
       break;
     case "screenshot":
       try {
@@ -226,8 +335,9 @@ async function runAiTask(taskOverride) {
     const tab = tabs.find((t) => t.id === activeTabId);
     const url = (tab && tab.url) || (typeof wv.getURL === "function" ? wv.getURL() : "");
     const pageText = await wv.executeJavaScript("document.body ? document.body.innerText.slice(0,3500) : ''").catch(() => "");
+    const pageHtml = await wv.executeJavaScript("document.documentElement ? document.documentElement.outerHTML.slice(0,4000) : ''").catch(() => "");
     log.textContent += `\nStep ${step + 1}: asking AI...`;
-    const raw = await window.aiBrowser.aiTask(task, pageText, url, step);
+    const raw = await window.aiBrowser.aiTask(task, pageText, url, step, pageHtml);
     if (raw.startsWith("AI_FAILED")) {
       log.textContent += "\n" + raw;
       break;
@@ -259,6 +369,10 @@ document.getElementById("reload").addEventListener("click", () => nav("reload"))
 document.getElementById("home").addEventListener("click", () => nav("home"));
 document.getElementById("bookmark").addEventListener("click", addBookmark);
 document.getElementById("runTask").addEventListener("click", runAiTask);
+document.getElementById("analyzeTask").addEventListener("click", () => {
+  document.getElementById("task").value = "Analyze the current page HTML and JS. Add a useful HTML/JS change and save it as a userscript with a pattern for this site.";
+  runAiTask();
+});
 document.getElementById("stopTask").addEventListener("click", () => { stopRequested = true; });
 document.getElementById("findBtn").addEventListener("click", () => {
   const q = prompt("Find in page:");
@@ -279,6 +393,7 @@ window.aiBrowser.onDownload((data) => {
 
 // init
 loadBookmarks();
+loadScripts();
 createTab("https://duckduckgo.com");
 
 const autotestTask = new URLSearchParams(location.search).get("autotest");
