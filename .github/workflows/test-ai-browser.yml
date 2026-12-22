@@ -3,6 +3,10 @@ name: Test AI browser
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+  models: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -19,5 +23,6 @@ jobs:
       - name: Run AI browser test
         env:
           AI_AUTOTEST_TASK: "Find a public web page with free temporary phone numbers and read the first phone number shown. Then finish."
-          AI_PROVIDER: grexlabs
+          AI_PROVIDER: github-models
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: xvfb-run -a npm start -- --no-sandbox
