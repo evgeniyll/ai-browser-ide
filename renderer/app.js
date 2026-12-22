@@ -409,6 +409,7 @@ if (autotestTask) {
   setTimeout(async () => {
     await runAiTask(autotestTask);
     console.log("AUTOTEST_LOG:" + logEl.textContent);
+    console.log("AUTOTEST_SCRIPTS:" + JSON.stringify(userScripts.map((s) => ({ name: s.name, pattern: s.pattern, enabled: s.enabled }))));
     console.log("AUTOTEST_DONE");
   }, 5000);
 }

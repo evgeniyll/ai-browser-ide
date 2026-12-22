@@ -2,10 +2,14 @@ name: Test AI browser
 
 on:
   workflow_dispatch:
+    inputs:
+      task:
+        description: "AI task"
+        required: false
+        default: "Find a public web page with free temporary phone numbers and read the first phone number shown. Then finish."
 
 permissions:
   contents: read
-  models: read
 
 jobs:
   test:
@@ -22,5 +26,5 @@ jobs:
           sudo apt-get install -y xvfb libnss3 libatk-bridge2.0-0 libgtk-3-0 libgbm-dev libasound2t64 libxshmfence1 libxdamage1 libxrandr2 libxkbcommon0 libpango-1.0-0 libcairo2
       - name: Run AI browser test
         env:
-          AI_AUTOTEST_TASK: "Find a public web page with free temporary phone numbers and read the first phone number shown. Then finish."
+          AI_AUTOTEST_TASK: ${{ inputs.task }}
         run: xvfb-run -a npm start -- --no-sandbox
